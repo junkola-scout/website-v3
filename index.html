@@ -490,7 +490,20 @@ section.navy-grid{background-attachment:fixed}
   .navy-grid>.scan::before,.navy-grid [class$="-lines"]::before{animation:none}
   .navy-grid>.scan::after,.navy-grid [class$="-lines"]::after{display:none}
 }
-}
+
+/* ===== Presentation controls: a small VCR transport, fixed bottom right ===== */
+.vcr{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:stretch;gap:5px;padding:6px 6px 7px;border-radius:9px;background:linear-gradient(170deg,#DCD2BC,#C3B699);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.12),0 16px 30px -12px rgba(0,0,0,.75)}
+html.js .vcr{opacity:0;translate:0 14px;transition:opacity .6s var(--ease) 1.4s,translate .6s var(--ease) 1.4s}
+html.js.ready .vcr{opacity:1;translate:none}
+.vcr-lcd{display:flex;align-items:center;padding:3px 7px 2px;border-radius:5px;background:#070b16;box-shadow:inset 0 0 0 2px #15171c,inset 0 6px 14px rgba(0,0,0,.8);font:400 19px/1 var(--font-crt);letter-spacing:.04em;color:#FFC48F;text-shadow:0 0 10px rgba(244,82,9,.85)}
+.vcr-key{all:unset;box-sizing:border-box;cursor:pointer;width:36px;height:30px;border-radius:5px;display:grid;place-items:center;color:#ECE5D5;background:linear-gradient(180deg,#333846,#171a23);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -3px 0 rgba(0,0,0,.55),0 2px 0 #0a0c12,0 3px 5px rgba(0,0,0,.35);transition:transform .08s,box-shadow .08s}
+.vcr-key svg{width:18px;height:11px;fill:currentColor}
+.vcr-key.play svg{fill:var(--or);filter:drop-shadow(0 0 5px rgba(244,82,9,.7))}
+.vcr-key:hover{background:linear-gradient(180deg,#3d4354,#1c202b)}
+.vcr-key:active,.vcr-key.down{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.55),0 0 0 #0a0c12}
+.vcr-key:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.vcr-key[disabled]{cursor:default;opacity:.4;transform:none}
+@media (max-width:700px){.vcr{display:none}}
 
 /* ===== Video modal: the TV, full size ===== */
 .vmodal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -787,6 +800,12 @@ section.navy-grid{background-attachment:fixed}
 </div>
 
 
+<!-- ============ Presentation controls ============ -->
+<div class="vcr" id="vcr" role="group" aria-label="Presentation controls">
+  <div class="vcr-lcd" id="vcrcount" aria-live="polite" aria-label="Section 1 of 8">01/08</div>
+  <button class="vcr-key" id="vcrprev" type="button" aria-label="Previous section" title="Previous section (left arrow)"><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M12 1v14L1 8zM25 1v14L14 8z"/></svg></button>
+  <button class="vcr-key play" id="vcrnext" type="button" aria-label="Next section" title="Next section (right arrow)"><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M7 1l13 7-13 7z"/></svg></button>
+</div>
 <!-- ============ Video modal ============ -->
 <div class="vmodal" id="vmodal" hidden role="dialog" aria-modal="true" aria-label="Video">
   <div class="vmodal-bg" data-vclose></div>
@@ -1022,6 +1041,45 @@ section.navy-grid{background-attachment:fixed}
   }
   addEventListener('scroll',function(){ if(!spyRaf) spyRaf=requestAnimationFrame(spy); },{passive:true});
   addEventListener('resize',spy); spy();
+
+  /* ---------- presentation controls: previous / next section ---------- */
+  var vcrPrev=document.getElementById('vcrprev'), vcrNext=document.getElementById('vcrnext'), vcrCount=document.getElementById('vcrcount');
+  function secTop(s){ return Math.max(0,Math.round(s.getBoundingClientRect().top+scrollY-header.offsetHeight)); }
+  function secIndex(){                       /* the section whose top has passed the upper third of the screen */
+    var line=header.offsetHeight+innerHeight*0.35, idx=0;
+    secs.forEach(function(s,i){ if(s.getBoundingClientRect().top<=line) idx=i; });
+    return idx;
+  }
+  function pad(n){ return (n<10?'0':'')+n; }
+  function vcrUpdate(){
+    var i=secIndex(), atEnd=scrollY+innerHeight>=root.scrollHeight-4;
+    vcrCount.textContent=pad(i+1)+'/'+pad(secs.length);
+    vcrCount.setAttribute('aria-label','Section '+(i+1)+' of '+secs.length);
+    vcrPrev.disabled=scrollY<4; vcrNext.disabled=atEnd||i===secs.length-1;
+  }
+  function vcrGo(dir){
+    var y=scrollY, target=null, i;
+    if(dir>0){ for(i=0;i<secs.length;i++){ if(secTop(secs[i])>y+8){ target=secTop(secs[i]); break; } } }
+    else { for(i=secs.length-1;i>=0;i--){ if(secTop(secs[i])<y-8){ target=secTop(secs[i]); break; } } }
+    if(target===null) return;
+    scrollTo({top:target,behavior:reduce?'auto':'smooth'});
+  }
+  vcrPrev.addEventListener('click',function(){ vcrGo(-1); });
+  vcrNext.addEventListener('click',function(){ vcrGo(1); });
+  document.addEventListener('keydown',function(ev){
+    if(ev.key!=='ArrowRight'&&ev.key!=='ArrowLeft') return;
+    if(ev.altKey||ev.ctrlKey||ev.metaKey||ev.shiftKey) return;
+    var t=ev.target, tag=t&&t.tagName;
+    if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable)) return;   /* sliders and form fields keep their arrow keys */
+    if(document.body.classList.contains('modal-open')||document.querySelector('.scrim.open')) return;
+    if(getComputedStyle(document.getElementById('vcr')).display==='none') return;
+    ev.preventDefault();
+    var key=ev.key==='ArrowRight'?vcrNext:vcrPrev;
+    key.classList.add('down'); setTimeout(function(){ key.classList.remove('down'); },140);
+    vcrGo(ev.key==='ArrowRight'?1:-1);
+  });
+  addEventListener('scroll',function(){ requestAnimationFrame(vcrUpdate); },{passive:true});
+  addEventListener('resize',vcrUpdate); vcrUpdate();
 
   /* ---------- hero: laser swipe ---------- */
   var hero=page.querySelector('section');
